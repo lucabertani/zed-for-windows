@@ -44,15 +44,15 @@ jobs:
             const { data: commit } = await github.rest.repos.getCommit({
               ...upstream, ref: release.tag_name,
             });
-            // Do not mistake an older installer ZIP for this standalone app.
-            const tag = `${release.tag_name}-wrap-100000-no-updates-standalone`;
+            // Distinct from older "-wrap-100000-no-updates[-standalone]" releases.
+            const tag = `${release.tag_name}-patched`;
             let published = false;
             try {
               const { data: existing } = await github.rest.repos.getReleaseByTag({
                 ...context.repo, tag,
               });
               published = !existing.draft && existing.assets.some(asset =>
-                asset.name === `zed-windows-x86_64-${tag}.zip` && asset.state === 'uploaded'
+                asset.name === `zed-${release.tag_name}-windows-x64.zip` && asset.state === 'uploaded'
               );
             } catch (error) {
               if (error.status !== 404) {
@@ -150,7 +150,7 @@ jobs:
         id: archive
         run: |
           $ErrorActionPreference = 'Stop'
-          $archive = "zed-windows-x86_64-$env:RELEASE_TAG.zip"
+          $archive = "zed-$env:UPSTREAM_TAG-windows-x64.zip"
           Compress-Archive -Path ./dist/zed/* -DestinationPath "dist/$archive" -CompressionLevel Optimal
           "name=$archive" >> $env:GITHUB_OUTPUT
           @"
@@ -158,12 +158,9 @@ jobs:
 
           - Upstream source commit: $env:UPSTREAM_SHA
           - Build scripts commit: $env:GITHUB_SHA
-          - With ``soft_wrap: none``, the fallback wrap threshold is 100,000 columns (not an infinite line).
-          - Built with the stable source's Rust toolchain, official Windows Cargo configuration and release optimizations, without building an installer.
-          - Extract the **entire $archive** to a folder, then double-click **zed.exe** in that folder to launch Zed directly. Keep its DLLs and subfolders alongside it.
-          - This ZIP contains the standalone application, not a setup wizard. It does not install Explorer integration or create shortcuts; settings still use Zed's normal Windows profile directories.
-          - This unofficial build is **not code signed** by Zed Industries.
-          - Automatic updates, manual update checks and Windows pending-update finalization are disabled in the source to preserve these patches, even with ``"auto_update": true``. Get new patched versions from this repository's Releases.
+          - ``soft_wrap: none`` wraps at 100,000 columns instead of 512.
+          - Updates are disabled in the source code.
+          - Extract the whole ZIP to a folder and run **zed.exe** (no installer). Unsigned build.
           "@ | Set-Content -LiteralPath dist/release-notes.md -Encoding utf8
 
       - name: Preserve ZIP as workflow artifact
@@ -194,7 +191,7 @@ jobs:
             }
             # Use the default branch tip: targeting an older workflow SHA can require workflows:write.
             gh release create $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY `
-              --title "Zed $env:UPSTREAM_TAG - Windows x64 standalone (wrap 100000, no updates)" `
+              --title "Zed $env:UPSTREAM_TAG (patched)" `
               --notes-file dist/release-notes.md --draft
           }
           gh release upload $env:RELEASE_TAG "dist/$env:ARCHIVE_NAME" `

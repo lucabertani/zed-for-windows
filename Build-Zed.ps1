@@ -40,15 +40,23 @@ $bundler = [System.Management.Automation.Language.Parser]::ParseFile(
 if ($parseErrors.Count -gt 0) {
     throw "Cannot parse upstream runtime-download functions: $($parseErrors -join '; ')"
 }
+# DownloadConpty is required. DownloadAMDGpuServices was dropped upstream in
+# v1.31.0: import it only when this stable still ships AMD GPU Services.
+$downloads = @()
 foreach ($name in @('DownloadAMDGpuServices', 'DownloadConpty')) {
     $definitions = @($bundler.FindAll({
         param($node)
         $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
     }, $false))
+    if ($definitions.Count -eq 0 -and $name -eq 'DownloadAMDGpuServices') {
+        Write-Host "Upstream no longer downloads AMD GPU Services; skipping it"
+        continue
+    }
     if ($definitions.Count -ne 1) {
         throw "Upstream runtime download function changed: $name"
     }
     . ([scriptblock]::Create($definitions[0].Extent.Text))
+    $downloads += $name
 }
 
 Push-Location -LiteralPath $source
@@ -71,8 +79,9 @@ try {
     Push-Location -LiteralPath $runtime
     try {
         # Versions and URLs come from this stable's official bundling script.
-        DownloadAMDGpuServices
-        DownloadConpty
+        foreach ($download in $downloads) {
+            & $download
+        }
     }
     finally {
         Pop-Location

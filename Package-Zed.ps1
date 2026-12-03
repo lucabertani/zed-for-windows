@@ -10,9 +10,10 @@ $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $SourcePath).Path
 $cargoOutput = Join-Path $source 'target/x86_64-pc-windows-msvc/release'
 $runtime = Join-Path $source 'target/standalone-runtime'
-$amdDlls = @(Get-ChildItem -Path "$runtime/AGS_SDK-*/ags_lib/lib/amd_ags_x64.dll" -File)
-if ($amdDlls.Count -ne 1) {
-    throw 'Expected exactly one upstream AMD GPU Services x64 runtime DLL'
+# AMD GPU Services is optional: upstream stopped shipping it in v1.31.0.
+$amdDlls = @(Get-ChildItem -Path "$runtime/AGS_SDK-*/ags_lib/lib/amd_ags_x64.dll" -File -ErrorAction SilentlyContinue)
+if ($amdDlls.Count -gt 1) {
+    throw 'Expected at most one upstream AMD GPU Services x64 runtime DLL'
 }
 
 # Take the real application from Cargo's target directory, NEVER target/Zed-x86_64.exe
@@ -20,7 +21,6 @@ if ($amdDlls.Count -ne 1) {
 $files = @(
     @{ Source = "$cargoOutput/zed.exe"; Relative = 'zed.exe' }
     @{ Source = "$cargoOutput/cli.exe"; Relative = 'bin/zed.exe' }
-    @{ Source = $amdDlls[0].FullName; Relative = 'amd_ags_x64.dll' }
     @{ Source = "$runtime/conpty/runtimes/win-x64/native/conpty.dll"; Relative = 'conpty.dll' }
     @{ Source = "$runtime/conpty/build/native/runtimes/x64/OpenConsole.exe"; Relative = 'x64/OpenConsole.exe' }
     @{ Source = "$runtime/conpty/build/native/runtimes/arm64/OpenConsole.exe"; Relative = 'arm64/OpenConsole.exe' }
@@ -28,6 +28,9 @@ $files = @(
     @{ Source = "$source/LICENSE-APACHE"; Relative = 'LICENSE-APACHE' }
     @{ Source = "$source/assets/licenses.md"; Relative = 'licenses.md' }
 )
+if ($amdDlls.Count -eq 1) {
+    $files += @{ Source = $amdDlls[0].FullName; Relative = 'amd_ags_x64.dll' }
+}
 foreach ($file in $files) {
     if (-not (Test-Path -LiteralPath $file.Source -PathType Leaf)) {
         throw "Standalone package is incomplete: missing $($file.Source)"

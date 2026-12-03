@@ -102,6 +102,19 @@ try {
     Assert-Rejected 'ambiguous runtime version rejects package' (Join-Path $root 'ambiguous-package')
     Remove-Item -LiteralPath $extraAmd
 
+    $amd = Join-Path $source 'target/standalone-runtime/AGS_SDK-6.3.0/ags_lib/lib/amd_ags_x64.dll'
+    Remove-Item -LiteralPath $amd
+    $noAmdOutput = Join-Path $root 'no-amd-package'
+    & $packageScript -SourcePath $source -DestinationPath $noAmdOutput
+    if (Test-Path -LiteralPath (Join-Path $noAmdOutput 'amd_ags_x64.dll')) {
+        throw 'FAIL: AMD runtime packaged although upstream did not download it'
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $noAmdOutput 'conpty.dll'))) {
+        throw 'FAIL: package without AMD runtime is incomplete'
+    }
+    Write-Host 'PASS: AMD GPU Services is optional (dropped upstream in v1.31.0)'
+    [System.IO.File]::WriteAllText($amd, 'AMD-RUNTIME', $utf8)
+
     Remove-Item -LiteralPath (Join-Path $source 'target/x86_64-pc-windows-msvc/release/zed.exe')
     Assert-Rejected 'installer cannot substitute for missing Cargo application' (Join-Path $root 'installer-only-package')
 }
